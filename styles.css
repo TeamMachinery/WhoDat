@@ -342,3 +342,39 @@ svg { width: 22px; height: 22px; flex: none; }
 .dialog-btns button:active { background: var(--field); }
 .dialog-btns .danger { color: var(--danger); font-weight: 600; }
 .dialog-btns .bold { font-weight: 600; }
+
+/* ---------- Segmentirani odabir (kategorije) ---------- */
+.segmented {
+  display: flex;
+  gap: 2px;
+  background: var(--field);
+  border-radius: 10px;
+  padding: 2px;
+  margin-bottom: 12px;
+}
+.segmented button {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 4px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .15s, box-shadow .15s;
+}
+.segmented button.active {
+  background: var(--card);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+  font-weight: 600;
+}
+.segmented.cat-picker { margin-bottom: 0; }
+.segmented.cat-picker button { padding: 10px 4px; }
+.segmented.cat-picker button.active { background: var(--accent); color: #fff; }
+.welcome.small { padding: 40px 20px; }
+@media (prefers-color-scheme: dark) {
+  .segmented button.active { background: #5a5a5f; box-shadow: none; }
+  .segmented.cat-picker button.active { background: var(--accent); color: #000; }
+}

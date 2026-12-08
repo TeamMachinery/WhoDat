@@ -23,6 +23,16 @@ let listScroll = 0;
 let currentView = '';
 let currentId = null;
 let pendingPhoto = null; // {full, thumb} | 'remove' | null
+let pendingCategory = null;
+
+const CATEGORIES = [
+  { id: 'family', name: 'Obitelj' },
+  { id: 'friends', name: 'Prijatelji' },
+  { id: 'business', name: 'Biznis' },
+];
+const categoryName = (id) => CATEGORIES.find((c) => c.id === id)?.name || '';
+let activeTab = 'all';
+try { const t = localStorage.getItem('whodat-tab'); if (t === 'all' || CATEGORIES.some((c) => c.id === t)) activeTab = t; } catch {}
 
 /* ---------------- Ikone ---------------- */
 const svg = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -41,6 +51,7 @@ const ICON = {
   x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   download: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   camera: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  tag: svg('<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>'),
   upload: svg('<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>'),
 };
 
@@ -214,6 +225,9 @@ function renderList() {
     </header>
     <h1 class="large-title">Ljudi</h1>
     ${people.length ? `
+    <div class="segmented" role="tablist">
+      ${[{ id: 'all', name: 'Svi' }, ...CATEGORIES].map((c) => `<button role="tab" data-action="tab" data-tab="${c.id}" aria-selected="${activeTab === c.id}" class="${activeTab === c.id ? 'active' : ''}">${c.name}</button>`).join('')}
+    </div>
     <label class="search">
       ${ICON.search}
       <input id="q" type="search" enterkeyhint="search" placeholder="Ime ili gdje ste se upoznali" value="${esc(searchQuery)}" autocomplete="off" autocorrect="off" spellcheck="false">
@@ -267,11 +281,14 @@ function renderListBody() {
   const qn = norm(searchQuery.trim());
   const rows = [];
   for (const p of sortPeople(people)) {
+    if (activeTab !== 'all' && p.category !== activeTab) continue;
     const m = matchPerson(p, qn);
     if (m.ok) rows.push({ p, met: m.met });
   }
   if (!rows.length) {
-    el.innerHTML = `<p class="count">Nitko ne odgovara pretrazi „${esc(searchQuery.trim())}”.</p>`;
+    el.innerHTML = qn
+      ? `<p class="count">Nitko ne odgovara pretrazi „${esc(searchQuery.trim())}”${activeTab !== 'all' ? ` u kategoriji ${categoryName(activeTab)}` : ''}.</p>`
+      : `<div class="welcome small"><p>U kategoriji ${categoryName(activeTab)} još nema nikoga.</p><a class="wide-btn" href="#/new">${ICON.plus} Dodaj osobu</a></div>`;
     return;
   }
   const row = ({ p, met }) => {
@@ -323,6 +340,7 @@ function renderProfile(id) {
         <h1>${esc(fullName(p))}</h1>
         ${p.birthDate ? `<div class="meta">${ICON.cake}<span>${formatDate(p.birthDate)}${a !== null ? ` · ${a} ${godina(a)}` : ''}${bday ? ' · 🎉 rođendan je danas!' : ''}</span></div>` : ''}
         ${p.location ? `<div class="meta">${ICON.pin}<span>${esc(p.location)}</span></div>` : ''}
+        ${p.category ? `<div class="meta">${ICON.tag}<span>${categoryName(p.category)}</span></div>` : ''}
       </div>
     </section>
     ${sections.map((s) => sectionCard(p, s)).join('')}
@@ -352,6 +370,7 @@ function renderEdit(id) {
   currentView = 'edit';
   currentId = id;
   pendingPhoto = null;
+  pendingCategory = p ? (p.category || null) : (activeTab !== 'all' ? activeTab : null);
   const cancel = p ? `#/p/${encodeURIComponent(p.id)}` : '#/';
   const draft = p || { id: 'new', firstName: '', lastName: '' };
   $app.innerHTML = `
@@ -374,6 +393,11 @@ function renderEdit(id) {
       <label class="field"><span>Datum rođenja</span><input id="f-birth" type="date" value="${esc(p?.birthDate)}"></label>
       <label class="field"><span>Živi u</span><input id="f-loc" value="${esc(p?.location)}" placeholder="grad, država" autocapitalize="words" autocomplete="off"></label>
     </div>
+    <h2 class="group-title">Kategorija</h2>
+    <div class="segmented cat-picker">
+      ${CATEGORIES.map((c) => `<button type="button" data-action="pick-cat" data-cat="${c.id}" class="${pendingCategory === c.id ? 'active' : ''}" aria-pressed="${pendingCategory === c.id}">${c.name}</button>`).join('')}
+    </div>
+    <p class="hint">Dodirni ponovno odabranu kategoriju da je makneš.</p>
     ${p ? '' : `
     <div class="form-group">
       <label class="field stack"><span>${esc(sectionById(MET)?.name || 'Upoznali smo se')}</span>
@@ -413,6 +437,7 @@ async function savePersonFromForm() {
   p.lastName = val('f-last');
   p.birthDate = val('f-birth');
   p.location = val('f-loc');
+  p.category = pendingCategory || null;
   const met = val('f-met');
   if (met) p.items = { ...p.items, [MET]: [...(p.items[MET] || []), { id: uid(), text: met }] };
 
@@ -678,6 +703,24 @@ const actions = {
     renderListBody();
   },
   'view-photo': viewPhoto,
+  tab: (el) => {
+    activeTab = el.dataset.tab;
+    try { localStorage.setItem('whodat-tab', activeTab); } catch {}
+    $app.querySelectorAll('.segmented [data-tab]').forEach((b) => {
+      const on = b.dataset.tab === activeTab;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on);
+    });
+    renderListBody();
+  },
+  'pick-cat': (el) => {
+    pendingCategory = pendingCategory === el.dataset.cat ? null : el.dataset.cat;
+    $app.querySelectorAll('.cat-picker [data-cat]').forEach((b) => {
+      const on = b.dataset.cat === pendingCategory;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on);
+    });
+  },
   'add-section': addSection,
   'add-item': (el) => {
     const s = sectionById(el.dataset.sec);
